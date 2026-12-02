@@ -41,9 +41,11 @@ function BadgeImage({ src, title, size = "md" }) {
 
 // ── Edit Milestone Modal ──────────────────────────────────────────────────────
 
-function EditMilestoneModal({ milestone, onClose, onSaved }) {
-  const [title,       setTitle      ] = useState(milestone.title       ?? "");
-  const [description, setDescription] = useState(milestone.description ?? "");
+function EditMilestoneModal({ milestone, badgeTemplates, onClose, onSaved }) {
+  const [title,          setTitle         ] = useState(milestone.title           ?? "");
+  const [description,    setDescription   ] = useState(milestone.description     ?? "");
+  const [smokeFreeDays,  setSmokeFreeDays ] = useState(milestone.smoke_free_days ?? "");
+  const [badgeTemplate,  setBadgeTemplate ] = useState(milestone.badgeTemplate?._id ?? milestone.badgeTemplate ?? "");
   const [busy, setBusy] = useState(false);
   const [err,  setErr ] = useState(null);
   const [ok,   setOk  ] = useState(false);
@@ -51,13 +53,15 @@ function EditMilestoneModal({ milestone, onClose, onSaved }) {
 
   const handleSave = async (e) => {
     e.preventDefault();
-    if (!title.trim()) return;
+    if (!title.trim() || smokeFreeDays === "") return;
     setBusy(true);
     setErr(null);
     try {
-      await api.patch(`/admin/milestones/${milestone._id}`, {
-        title:       title.trim(),
-        description: description.trim(),
+      await api.put(`/milestones/${milestone._id}`, {
+        title:            title.trim(),
+        description:      description.trim(),
+        smoke_free_days:  Number(smokeFreeDays),
+        badgeTemplate:    badgeTemplate || undefined,
       });
       setOk(true);
       toast.success("Milestone updated successfully.");
@@ -79,7 +83,7 @@ function EditMilestoneModal({ milestone, onClose, onSaved }) {
             <Pencil className="size-4 text-[#836852]" />
             Edit Milestone
           </h2>
-         
+
         </div>
 
         <form onSubmit={handleSave} className="px-6 py-5 space-y-4">
@@ -106,6 +110,37 @@ function EditMilestoneModal({ milestone, onClose, onSaved }) {
             />
           </div>
 
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">
+              Smoke-Free Days <span className="text-red-400">*</span>
+            </label>
+            <input
+              type="number"
+              min="0"
+              value={smokeFreeDays}
+              onChange={(e) => setSmokeFreeDays(e.target.value)}
+              required
+              className="w-full px-4 py-2 border border-gray-300 rounded-lg text-sm outline-none focus:ring-2 focus:ring-[#836852]"
+              placeholder="e.g. 7"
+            />
+          </div>
+
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">
+              Badge Template <span className="text-gray-400 font-normal">(optional)</span>
+            </label>
+            <select
+              value={badgeTemplate}
+              onChange={(e) => setBadgeTemplate(e.target.value)}
+              className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm outline-none focus:ring-2 focus:ring-[#836852] bg-white"
+            >
+              <option value="">No badge</option>
+              {badgeTemplates.map((bt) => (
+                <option key={bt._id} value={bt._id}>{bt.title}</option>
+              ))}
+            </select>
+          </div>
+
           {err && (
             <div className="flex items-center gap-2 text-sm text-red-600 bg-red-50 rounded-lg px-3 py-2">
               <AlertCircle className="size-4 shrink-0" />{err}
@@ -122,7 +157,7 @@ function EditMilestoneModal({ milestone, onClose, onSaved }) {
               className="px-4 py-2 text-sm border border-gray-300 rounded-lg hover:bg-gray-50 disabled:opacity-50">
               Cancel
             </button>
-            <button type="submit" disabled={busy || !title.trim()}
+            <button type="submit" disabled={busy || !title.trim() || smokeFreeDays === ""}
               className="px-5 py-2 text-sm font-medium text-white rounded-lg hover:opacity-80 disabled:opacity-50"
               style={{ backgroundColor: "#836852" }}>
               {busy ? "Saving…" : "Save Changes"}
@@ -140,7 +175,7 @@ function EditMilestoneModal({ milestone, onClose, onSaved }) {
 export default function Milestones() {
   const [search,         setSearch        ] = useState("");
   const [showAdd,        setShowAdd       ] = useState(false);
-  const [form,           setForm          ] = useState({ title: "", description: "", badge_image: "" });
+  const [form,           setForm          ] = useState({ title: "", description: "", smoke_free_days: "", badgeTemplate: "" });
   const [addBusy,        setAddBusy       ] = useState(false);
   const [addErr,         setAddErr        ] = useState(null);
   const [deleteId,       setDeleteId      ] = useState(null);
@@ -149,10 +184,12 @@ export default function Milestones() {
   const [editMilestone,  setEditMilestone ] = useState(null); // milestone object being edited
   const toast = useToast();
 
-  const { data, loading, error, refetch } = useFetch("/admin/milestones");
+  const { data, loading, error, refetch } = useFetch("admin/milestones");
+  const { data: badgeData } = useFetch("/badges/templates");
 
-  const milestonesRaw = data?.milestones;
-  const total         = data?.pagination?.total ?? 0;
+  const milestonesRaw  = data?.milestones;
+  const total          = data?.pagination?.total ?? 0;
+  const badgeTemplates = badgeData?.templates ?? [];
 
   const filtered = useMemo(() => {
     const items = milestonesRaw ?? [];
@@ -171,9 +208,14 @@ export default function Milestones() {
     setAddBusy(true);
     setAddErr(null);
     try {
-      await api.post("/admin/milestones", form);
+      await api.post("/milestones", {
+        title:           form.title.trim(),
+        description:     form.description.trim(),
+        smoke_free_days: Number(form.smoke_free_days),
+        badgeTemplate:   form.badgeTemplate || undefined,
+      });
       setShowAdd(false);
-      setForm({ title: "", description: "", badge_image: "" });
+      setForm({ title: "", description: "", smoke_free_days: "", badgeTemplate: "" });
       toast.success("Milestone created successfully.");
       await refetch();
     } catch (err) {
@@ -189,7 +231,7 @@ export default function Milestones() {
     setDeleteBusy(true);
     setDeleteErr(null);
     try {
-      await api.delete(`/admin/milestones/${deleteId}`);
+      await api.delete(`/milestones/${deleteId}`);
       setDeleteId(null);
       toast.success("Milestone deleted successfully.");
       await refetch();
@@ -278,10 +320,16 @@ export default function Milestones() {
                     </button>
                   </div>
 
-                  <BadgeImage src={m.badge_image} title={m.title} />
+                  <BadgeImage src={m.badgeTemplate?.imageUrl} title={m.title} />
 
                   <h3 className="text-base font-bold text-gray-900 mb-1">{m.title}</h3>
                   <p className="text-sm text-gray-500 leading-relaxed flex-1">{m.description}</p>
+
+                  {m.smoke_free_days !== undefined && m.smoke_free_days !== null && (
+                    <span className="mt-3 text-[11px] font-semibold text-amber-700 bg-amber-100 px-2 py-0.5 rounded-full">
+                      {m.smoke_free_days} smoke-free days
+                    </span>
+                  )}
 
                   <div className="mt-4 flex items-center gap-1.5 text-xs text-gray-400">
                     <Calendar className="size-3.5" />
@@ -299,6 +347,7 @@ export default function Milestones() {
       {editMilestone && (
         <EditMilestoneModal
           milestone={editMilestone}
+          badgeTemplates={badgeTemplates}
           onClose={() => setEditMilestone(null)}
           onSaved={refetch}
         />
@@ -337,15 +386,32 @@ export default function Milestones() {
               </div>
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">
-                  Badge Image URL <span className="text-gray-400 font-normal">(optional)</span>
+                  Smoke-Free Days <span className="text-red-400">*</span>
                 </label>
                 <input
-                  type="text"
-                  value={form.badge_image}
-                  onChange={(e) => setForm((p) => ({ ...p, badge_image: e.target.value }))}
+                  type="number"
+                  min="0"
+                  value={form.smoke_free_days}
+                  onChange={(e) => setForm((p) => ({ ...p, smoke_free_days: e.target.value }))}
+                  required
                   className="w-full px-4 py-2 border border-gray-300 rounded-lg text-sm outline-none focus:ring-2 focus:ring-[#836852]"
-                  placeholder="https://..."
+                  placeholder="e.g. 7"
                 />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">
+                  Badge Template <span className="text-gray-400 font-normal">(optional)</span>
+                </label>
+                <select
+                  value={form.badgeTemplate}
+                  onChange={(e) => setForm((p) => ({ ...p, badgeTemplate: e.target.value }))}
+                  className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm outline-none focus:ring-2 focus:ring-[#836852] bg-white"
+                >
+                  <option value="">No badge</option>
+                  {badgeTemplates.map((bt) => (
+                    <option key={bt._id} value={bt._id}>{bt.title}</option>
+                  ))}
+                </select>
               </div>
 
               {addErr && (
@@ -363,7 +429,7 @@ export default function Milestones() {
                 </button>
                 <button
                   type="submit"
-                  disabled={addBusy}
+                  disabled={addBusy || form.smoke_free_days === ""}
                   className="px-4 py-2 text-sm font-medium text-white rounded-lg hover:opacity-80 disabled:opacity-50"
                   style={{ backgroundColor: "#836852" }}
                 >

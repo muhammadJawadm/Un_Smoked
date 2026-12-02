@@ -167,7 +167,7 @@ function AddBadgeModal({ onClose, onCreated }) {
         title:          title.trim(),
         description:    description.trim() || undefined,
         imageUrl,
-        specialCardImageUrl: specialCardImageUrl || undefined,
+        special_card: specialCardImageUrl || undefined,
         type,
         conditionValue: conditionValue !== "" ? Number(conditionValue) : undefined,
         badgeNumber:    badgeNumber !== "" ? Number(badgeNumber) : undefined,
@@ -534,8 +534,8 @@ function EditBadgeModal({ badge, onClose, onSaved }) {
   const [uploadBusy, setUploadBusy] = useState(false);
   const [uploadErr,  setUploadErr ] = useState(null);
 
-  const [specialCardPreviewUrl, setSpecialCardPreviewUrl] = useState(badge.specialCardImageUrl ?? null);
-  const [specialCardImageUrl,   setSpecialCardImageUrl  ] = useState(badge.specialCardImageUrl ?? "");
+  const [specialCardPreviewUrl, setSpecialCardPreviewUrl] = useState(badge.special_card ?? null);
+  const [specialCardImageUrl,   setSpecialCardImageUrl  ] = useState(badge.special_card ?? "");
   const [specialCardUploadBusy, setSpecialCardUploadBusy] = useState(false);
   const [specialCardUploadErr,  setSpecialCardUploadErr ] = useState(null);
 
@@ -592,8 +592,8 @@ function EditBadgeModal({ badge, onClose, onSaved }) {
       setSpecialCardImageUrl(data.imageUrl ?? data.url ?? "");
     } catch (e) {
       setSpecialCardUploadErr(e.response?.data?.message ?? e.message ?? "Image upload failed.");
-      setSpecialCardPreviewUrl(badge.specialCardImageUrl ?? null);
-      setSpecialCardImageUrl(badge.specialCardImageUrl ?? "");
+      setSpecialCardPreviewUrl(badge.special_card ?? null);
+      setSpecialCardImageUrl(badge.special_card ?? "");
     } finally {
       setSpecialCardUploadBusy(false);
       e.target.value = "";
@@ -610,7 +610,7 @@ function EditBadgeModal({ badge, onClose, onSaved }) {
         title:          title.trim(),
         description:    description.trim() || undefined,
         imageUrl,
-        specialCardImageUrl: specialCardImageUrl || undefined,
+        special_card: specialCardImageUrl || undefined,
         type,
         conditionValue: conditionValue !== "" ? Number(conditionValue) : undefined,
         badgeNumber:    badgeNumber !== "" ? Number(badgeNumber) : undefined,
@@ -887,7 +887,7 @@ function EditBadgeModal({ badge, onClose, onSaved }) {
 // ── Badge Card ────────────────────────────────────────────────────────────────
 
 function BadgeCard({ badge, onEdit, onDelete }) {
-  const coverUrl = normSrc(badge.specialCardImageUrl);
+  const coverUrl = normSrc(badge.special_card);
 
   return (
     <div className="relative bg-white rounded-xl shadow border border-gray-100 flex flex-col items-center text-center hover:shadow-md transition-shadow group overflow-hidden">
