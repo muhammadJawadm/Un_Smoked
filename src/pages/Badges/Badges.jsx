@@ -71,6 +71,7 @@ function TypeChip({ type }) {
 
 function AddBadgeModal({ onClose, onCreated }) {
   const fileRef = useRef(null);
+  const specialCardFileRef = useRef(null);
 
   // Step 1 — image upload
   const [previewUrl,  setPreviewUrl ] = useState(null);
@@ -79,11 +80,19 @@ function AddBadgeModal({ onClose, onCreated }) {
   const [uploadOk,    setUploadOk   ] = useState(false);
   const [uploadErr,   setUploadErr  ] = useState(null);
 
+  // Special card — cover image upload (optional)
+  const [specialCardPreviewUrl, setSpecialCardPreviewUrl] = useState(null);
+  const [specialCardImageUrl,   setSpecialCardImageUrl  ] = useState("");
+  const [specialCardUploadBusy, setSpecialCardUploadBusy] = useState(false);
+  const [specialCardUploadErr,  setSpecialCardUploadErr ] = useState(null);
+
   // Step 2 — badge details
   const [title,           setTitle          ] = useState("");
   const [description,     setDescription    ] = useState("");
   const [type,            setType           ] = useState("streak");
   const [conditionValue,  setConditionValue ] = useState("");
+  const [badgeNumber,     setBadgeNumber    ] = useState("");
+  const [color,           setColor          ] = useState("#836852");
   const [isActive,        setIsActive       ] = useState(true);
 
   // Submit state
@@ -121,6 +130,32 @@ function AddBadgeModal({ onClose, onCreated }) {
     }
   };
 
+  // ── Special card: upload cover image ─────────────────────────────────────────
+  const handleSpecialCardFileChange = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    setSpecialCardPreviewUrl(URL.createObjectURL(file));
+    setSpecialCardUploadErr(null);
+    setSpecialCardUploadBusy(true);
+
+    try {
+      const fd = new FormData();
+      fd.append("image", file);
+      const { data } = await api.post("/badges/upload-image", fd, {
+        headers: { "Content-Type": "multipart/form-data" },
+      });
+      setSpecialCardImageUrl(data.imageUrl ?? data.url ?? "");
+    } catch (e) {
+      setSpecialCardUploadErr(e.response?.data?.message ?? e.message ?? "Image upload failed.");
+      setSpecialCardPreviewUrl(null);
+      setSpecialCardImageUrl("");
+    } finally {
+      setSpecialCardUploadBusy(false);
+      e.target.value = "";
+    }
+  };
+
   // ── Step 2: create template ──────────────────────────────────────────────────
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -132,8 +167,11 @@ function AddBadgeModal({ onClose, onCreated }) {
         title:          title.trim(),
         description:    description.trim() || undefined,
         imageUrl,
+        specialCardImageUrl: specialCardImageUrl || undefined,
         type,
         conditionValue: conditionValue !== "" ? Number(conditionValue) : undefined,
+        badgeNumber:    badgeNumber !== "" ? Number(badgeNumber) : undefined,
+        color:          color || undefined,
         isActive,
       });
       toast.success("Badge created successfully.");
@@ -225,6 +263,63 @@ function AddBadgeModal({ onClose, onCreated }) {
               )}
             </div>
 
+            {/* ── Special Card: Cover Image (optional) ── */}
+            <div className={`space-y-3 transition-opacity ${!uploadOk ? "opacity-50 pointer-events-none" : ""}`}>
+              <div className="flex items-center gap-2">
+                <h3 className="text-sm font-semibold text-gray-700">Special Card Image</h3>
+                <span className="text-xs text-gray-400">(optional)</span>
+                {specialCardImageUrl && <CheckCircle className="size-4 text-green-500 ml-auto" />}
+              </div>
+              <p className="text-xs text-gray-400 -mt-2">
+                A wide cover banner shown at the top of the badge&apos;s special card, like a Facebook cover photo.
+              </p>
+
+              <div
+                onClick={() => !specialCardUploadBusy && specialCardFileRef.current?.click()}
+                className={`relative border-2 border-dashed rounded-xl h-28 w-full flex flex-col items-center justify-center gap-2 cursor-pointer transition-colors overflow-hidden ${
+                  specialCardImageUrl
+                    ? "border-green-300 bg-green-50"
+                    : "border-gray-200 hover:border-[#836852] hover:bg-[#f9f6f3]"
+                }`}
+              >
+                {specialCardPreviewUrl ? (
+                  <>
+                    <img src={specialCardPreviewUrl} alt="special card preview"
+                      className="absolute inset-0 w-full h-full object-cover" />
+                    <div className="relative bg-black/40 px-3 py-1 rounded-full">
+                      <p className="text-xs text-white">
+                        {specialCardUploadBusy ? "Uploading to Cloudinary…" : "Click to change cover image"}
+                      </p>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <ImageIcon className="size-6 text-gray-400" />
+                    <div className="text-center">
+                      <p className="text-sm font-medium text-gray-700">Click to upload cover image</p>
+                      <p className="text-xs text-gray-400 mt-0.5">Wide banner · PNG, JPG, WEBP · max 5 MB</p>
+                    </div>
+                  </>
+                )}
+
+                {specialCardUploadBusy && (
+                  <div className="absolute inset-0 bg-white/75 flex flex-col items-center justify-center gap-2">
+                    <div className="w-6 h-6 border-4 border-[#836852] border-t-transparent rounded-full animate-spin" />
+                    <p className="text-xs text-gray-500">Uploading…</p>
+                  </div>
+                )}
+              </div>
+
+              <input ref={specialCardFileRef} type="file" accept="image/*" className="hidden" onChange={handleSpecialCardFileChange} />
+
+              {specialCardUploadErr && (
+                <div className="flex items-start gap-2 text-xs text-red-600 bg-red-50 rounded-lg px-3 py-2">
+                  <AlertCircle className="size-3.5 shrink-0 mt-0.5" />
+                  {specialCardUploadErr}
+                </div>
+              )}
+            </div>
+
             {/* ── Step 2: Badge Details ── */}
             <div className={`space-y-4 transition-opacity ${!uploadOk ? "opacity-50 pointer-events-none" : ""}`}>
               <div className="flex items-center gap-2">
@@ -302,6 +397,47 @@ function AddBadgeModal({ onClose, onCreated }) {
                 </div>
               </div>
 
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">
+                    Badge Number
+                  </label>
+                  <input
+                    type="number"
+                    min="1"
+                    value={badgeNumber}
+                    onChange={(e) => setBadgeNumber(e.target.value)}
+                    disabled={!uploadOk}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm outline-none focus:ring-2 focus:ring-[#836852] disabled:bg-gray-50"
+                    placeholder="e.g. 1, 2, 3"
+                  />
+                  <p className="text-[11px] text-gray-400 mt-1">Order/number for this badge</p>
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">
+                    Color
+                  </label>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="color"
+                      value={color}
+                      onChange={(e) => setColor(e.target.value)}
+                      disabled={!uploadOk}
+                      className="w-10 h-10 border border-gray-300 rounded-lg outline-none disabled:opacity-50 shrink-0"
+                    />
+                    <input
+                      type="text"
+                      value={color}
+                      onChange={(e) => setColor(e.target.value)}
+                      disabled={!uploadOk}
+                      className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm outline-none focus:ring-2 focus:ring-[#836852] disabled:bg-gray-50"
+                      placeholder="#836852"
+                    />
+                  </div>
+                </div>
+              </div>
+
               {/* isActive toggle */}
               <div className="flex items-center justify-between py-2 border border-gray-100 rounded-lg px-4">
                 <div>
@@ -332,6 +468,11 @@ function AddBadgeModal({ onClose, onCreated }) {
                         {conditionValue && (
                           <span className="text-[11px] text-gray-500 bg-gray-200 px-2 py-0.5 rounded-full">
                             Condition: {conditionValue}
+                          </span>
+                        )}
+                        {badgeNumber && (
+                          <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full text-white" style={{ backgroundColor: color || "#836852" }}>
+                            #{badgeNumber}
                           </span>
                         )}
                         <span className={`text-[11px] font-semibold px-2 py-0.5 rounded-full ${isActive ? "bg-green-100 text-green-700" : "bg-gray-200 text-gray-500"}`}>
@@ -385,6 +526,7 @@ function AddBadgeModal({ onClose, onCreated }) {
 
 function EditBadgeModal({ badge, onClose, onSaved }) {
   const fileRef = useRef(null);
+  const specialCardFileRef = useRef(null);
   const toast = useToast();
 
   const [previewUrl, setPreviewUrl] = useState(badge.imageUrl ?? null);
@@ -392,10 +534,17 @@ function EditBadgeModal({ badge, onClose, onSaved }) {
   const [uploadBusy, setUploadBusy] = useState(false);
   const [uploadErr,  setUploadErr ] = useState(null);
 
+  const [specialCardPreviewUrl, setSpecialCardPreviewUrl] = useState(badge.specialCardImageUrl ?? null);
+  const [specialCardImageUrl,   setSpecialCardImageUrl  ] = useState(badge.specialCardImageUrl ?? "");
+  const [specialCardUploadBusy, setSpecialCardUploadBusy] = useState(false);
+  const [specialCardUploadErr,  setSpecialCardUploadErr ] = useState(null);
+
   const [title,          setTitle         ] = useState(badge.title ?? "");
   const [description,    setDescription   ] = useState(badge.description ?? "");
   const [type,           setType          ] = useState(badge.type ?? "streak");
   const [conditionValue, setConditionValue] = useState(badge.conditionValue ?? "");
+  const [badgeNumber,    setBadgeNumber   ] = useState(badge.badgeNumber ?? "");
+  const [color,          setColor         ] = useState(badge.color ?? "#836852");
   const [isActive,       setIsActive      ] = useState(badge.isActive ?? true);
 
   const [busy, setBusy] = useState(false);
@@ -426,18 +575,46 @@ function EditBadgeModal({ badge, onClose, onSaved }) {
     }
   };
 
+  const handleSpecialCardFileChange = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    setSpecialCardPreviewUrl(URL.createObjectURL(file));
+    setSpecialCardUploadErr(null);
+    setSpecialCardUploadBusy(true);
+
+    try {
+      const fd = new FormData();
+      fd.append("image", file);
+      const { data } = await api.post("/badges/upload-image", fd, {
+        headers: { "Content-Type": "multipart/form-data" },
+      });
+      setSpecialCardImageUrl(data.imageUrl ?? data.url ?? "");
+    } catch (e) {
+      setSpecialCardUploadErr(e.response?.data?.message ?? e.message ?? "Image upload failed.");
+      setSpecialCardPreviewUrl(badge.specialCardImageUrl ?? null);
+      setSpecialCardImageUrl(badge.specialCardImageUrl ?? "");
+    } finally {
+      setSpecialCardUploadBusy(false);
+      e.target.value = "";
+    }
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (!imageUrl) return;
     setBusy(true);
     setErr(null);
     try {
-      await api.patch(`/badges/templates/${badge._id}`, {
+      await api.put(`/badges/templates/${badge._id}`, {
         title:          title.trim(),
         description:    description.trim() || undefined,
         imageUrl,
+        specialCardImageUrl: specialCardImageUrl || undefined,
         type,
         conditionValue: conditionValue !== "" ? Number(conditionValue) : undefined,
+        badgeNumber:    badgeNumber !== "" ? Number(badgeNumber) : undefined,
+        color:          color || undefined,
         isActive,
       });
       toast.success("Badge updated successfully.");
@@ -509,6 +686,58 @@ function EditBadgeModal({ badge, onClose, onSaved }) {
               )}
             </div>
 
+            {/* Special Card Image (optional) */}
+            <div className="space-y-3">
+              <div className="flex items-center gap-2">
+                <h3 className="text-sm font-semibold text-gray-700">Special Card Image</h3>
+                <span className="text-xs text-gray-400">(optional)</span>
+              </div>
+              <p className="text-xs text-gray-400 -mt-2">
+                A wide cover banner shown at the top of the badge&apos;s special card, like a Facebook cover photo.
+              </p>
+
+              <div
+                onClick={() => !specialCardUploadBusy && specialCardFileRef.current?.click()}
+                className="relative border-2 border-dashed rounded-xl h-28 w-full flex flex-col items-center justify-center gap-2 cursor-pointer transition-colors overflow-hidden border-gray-200 hover:border-[#836852] hover:bg-[#f9f6f3]"
+              >
+                {specialCardPreviewUrl ? (
+                  <>
+                    <img src={specialCardPreviewUrl} alt="special card preview"
+                      className="absolute inset-0 w-full h-full object-cover" />
+                    <div className="relative bg-black/40 px-3 py-1 rounded-full">
+                      <p className="text-xs text-white">
+                        {specialCardUploadBusy ? "Uploading to Cloudinary…" : "Click to change cover image"}
+                      </p>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <ImageIcon className="size-6 text-gray-400" />
+                    <div className="text-center">
+                      <p className="text-sm font-medium text-gray-700">Click to upload cover image</p>
+                      <p className="text-xs text-gray-400 mt-0.5">Wide banner · PNG, JPG, WEBP · max 5 MB</p>
+                    </div>
+                  </>
+                )}
+
+                {specialCardUploadBusy && (
+                  <div className="absolute inset-0 bg-white/75 flex flex-col items-center justify-center gap-2">
+                    <div className="w-6 h-6 border-4 border-[#836852] border-t-transparent rounded-full animate-spin" />
+                    <p className="text-xs text-gray-500">Uploading…</p>
+                  </div>
+                )}
+              </div>
+
+              <input ref={specialCardFileRef} type="file" accept="image/*" className="hidden" onChange={handleSpecialCardFileChange} />
+
+              {specialCardUploadErr && (
+                <div className="flex items-start gap-2 text-xs text-red-600 bg-red-50 rounded-lg px-3 py-2">
+                  <AlertCircle className="size-3.5 shrink-0 mt-0.5" />
+                  {specialCardUploadErr}
+                </div>
+              )}
+            </div>
+
             {/* Details */}
             <div className="space-y-4">
               <div>
@@ -570,6 +799,43 @@ function EditBadgeModal({ badge, onClose, onSaved }) {
                 </div>
               </div>
 
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">
+                    Badge Number
+                  </label>
+                  <input
+                    type="number"
+                    min="1"
+                    value={badgeNumber}
+                    onChange={(e) => setBadgeNumber(e.target.value)}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm outline-none focus:ring-2 focus:ring-[#836852]"
+                    placeholder="e.g. 1, 2, 3"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">
+                    Color
+                  </label>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="color"
+                      value={color}
+                      onChange={(e) => setColor(e.target.value)}
+                      className="w-10 h-10 border border-gray-300 rounded-lg outline-none shrink-0"
+                    />
+                    <input
+                      type="text"
+                      value={color}
+                      onChange={(e) => setColor(e.target.value)}
+                      className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm outline-none focus:ring-2 focus:ring-[#836852]"
+                      placeholder="#836852"
+                    />
+                  </div>
+                </div>
+              </div>
+
               {/* isActive toggle */}
               <div className="flex items-center justify-between py-2 border border-gray-100 rounded-lg px-4">
                 <div>
@@ -621,30 +887,40 @@ function EditBadgeModal({ badge, onClose, onSaved }) {
 // ── Badge Card ────────────────────────────────────────────────────────────────
 
 function BadgeCard({ badge, onEdit, onDelete }) {
+  const coverUrl = normSrc(badge.specialCardImageUrl);
+
   return (
-    <div className="relative bg-white rounded-xl shadow border border-gray-100 p-5 flex flex-col items-center text-center hover:shadow-md transition-shadow group">
+    <div className="relative bg-white rounded-xl shadow border border-gray-100 flex flex-col items-center text-center hover:shadow-md transition-shadow group overflow-hidden">
 
       {/* Action buttons — visible on hover */}
-      <div className="absolute top-3 right-3 flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+      <div className="absolute top-3 right-3 flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity z-10">
         <button
           onClick={() => onEdit(badge)}
-          className="p-1.5 text-gray-400 hover:text-[#836852] hover:bg-[#f5f0eb] rounded-lg"
+          className="p-1.5 text-gray-400 hover:text-[#836852] hover:bg-[#f5f0eb] rounded-lg bg-white/80"
           title="Edit badge"
         >
           <Pencil className="size-3.5" />
         </button>
         <button
           onClick={() => onDelete(badge)}
-          className="p-1.5 text-gray-300 hover:text-red-500 hover:bg-red-50 rounded-lg"
+          className="p-1.5 text-gray-300 hover:text-red-500 hover:bg-red-50 rounded-lg bg-white/80"
           title="Delete badge"
         >
           <Trash2 className="size-4" />
         </button>
       </div>
 
-      <BadgeImg src={badge.imageUrl} title={badge.title} className="w-16 h-16 mb-3" />
+      {/* Special card cover banner — wide image at the top, like a Facebook cover photo */}
+      {coverUrl ? (
+        <img src={coverUrl} alt="" className="w-full h-16 object-cover shrink-0" />
+      ) : (
+        <div className="w-full h-16 shrink-0" style={{ backgroundColor: badge.color ? `${badge.color}22` : "#f5f0eb" }} />
+      )}
 
-      <h3 className="text-sm font-bold text-gray-900 mb-1 leading-snug">{badge.title}</h3>
+      <div className="px-5 pb-5 -mt-7 flex flex-col items-center text-center w-full">
+        <BadgeImg src={badge.imageUrl} title={badge.title} className="w-16 h-16 mb-3 ring-4 ring-white" />
+
+        <h3 className="text-sm font-bold text-gray-900 mb-1 leading-snug">{badge.title}</h3>
 
       {badge.description && (
         <p className="text-xs text-gray-500 leading-relaxed line-clamp-2 mb-3">{badge.description}</p>
@@ -652,6 +928,14 @@ function BadgeCard({ badge, onEdit, onDelete }) {
 
       <div className="flex flex-wrap items-center justify-center gap-1.5 mb-3">
         <TypeChip type={badge.type} />
+        {badge.badgeNumber !== undefined && badge.badgeNumber !== null && (
+          <span
+            className="text-[11px] font-semibold px-2 py-0.5 rounded-full text-white"
+            style={{ backgroundColor: badge.color || "#836852" }}
+          >
+            #{badge.badgeNumber}
+          </span>
+        )}
         <span className={`text-[11px] font-semibold px-2 py-0.5 rounded-full ${badge.isActive ? "bg-green-100 text-green-700" : "bg-gray-100 text-gray-500"}`}>
           {badge.isActive ? "Active" : "Inactive"}
         </span>
@@ -669,9 +953,10 @@ function BadgeCard({ badge, onEdit, onDelete }) {
         </div>
       )}
 
-      <div className="flex items-center gap-1.5 text-xs text-gray-400 mt-auto">
-        <Calendar className="size-3.5 shrink-0" />
-        {badge.createdAt ? new Date(badge.createdAt).toLocaleDateString() : "—"}
+        <div className="flex items-center gap-1.5 text-xs text-gray-400 mt-auto">
+          <Calendar className="size-3.5 shrink-0" />
+          {badge.createdAt ? new Date(badge.createdAt).toLocaleDateString() : "—"}
+        </div>
       </div>
     </div>
   );
